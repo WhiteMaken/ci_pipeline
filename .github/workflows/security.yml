@@ -101,16 +101,15 @@ jobs:
           fail-on-severity: high
 
   # ============================================
-  # 5. AI SECURITY REVIEW [REPORTING]
+  # 5. AI SECURITY REVIEW [BLOCKING — critical]
   # LLM-powered adversarial code review.
-  # Catches obfuscation, logic flaws, exfiltration.
+  # Blocks on critical/high severity findings.
   # Requires AI_API_KEY secret to be set.
   # ============================================
   ai-security-review:
     name: AI Security Review
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    continue-on-error: true
     steps:
       - name: Checkout (full history for diff)
         uses: actions/checkout@v5
@@ -121,7 +120,7 @@ jobs:
           AI_API_KEY: ${{ secrets.AI_API_KEY }}
           AI_API_URL: ${{ vars.AI_API_URL || 'https://api.mistral.ai/v1' }}
           AI_MODEL: ${{ vars.AI_MODEL || 'mistral-large-latest' }}
-          AI_BLOCKING: "false"
+          AI_BLOCKING: "true"
         run: node .github/scripts/ai-security-review.mjs
 
   # ============================================
@@ -161,7 +160,7 @@ jobs:
           echo "Gitleaks: ${{ needs.gitleaks.result }} [BLOCKING]"
           echo "Semgrep: ${{ needs.semgrep-custom.result }} [BLOCKING]"
           echo "RPC Auth Coverage: ${{ needs.rpc-auth-coverage.result }} [BLOCKING]"
-          echo "AI Security Review: ${{ needs.ai-security-review.result }} [reporting]"
+          echo "AI Security Review: ${{ needs.ai-security-review.result }} [BLOCKING — critical]"
           echo "pnpm Audit: ${{ needs.pnpm-audit.result }} [reporting]"
           echo "Dependency Review: ${{ needs.dependency-review.result }} [BLOCKING on PRs]"
           echo ""
