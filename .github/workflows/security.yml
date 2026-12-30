@@ -12,6 +12,9 @@ permissions:
   security-events: write
 
 jobs:
+  # ============================================
+  # 1. SECRETS DETECTION — Gitleaks [BLOCKING]
+  # ============================================
   gitleaks:
     name: Secrets Scan (Gitleaks)
     runs-on: ubuntu-latest
@@ -27,11 +30,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_SUMMARY: true
 
+  # ============================================
+  # 2. SAST — Custom Semgrep Rules [BLOCKING]
+  # Full scan — rules are precise enough for zero false positives
+  # ============================================
   semgrep-custom:
     name: SAST (Custom CVE Rules)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -41,13 +47,21 @@ jobs:
           python-version: "3.12"
       - name: Install Semgrep
         run: pip install semgrep
-      - name: Run Semgrep (full scan for baseline building)
+      - name: Run Semgrep
         run: |
-          semgrep scan             --config .github/semgrep-rules/             --json --output semgrep-results.json             --exclude ".repos" --exclude "node_modules"             2>&1 || true
-          echo "=== All findings ==="
+          semgrep scan \
+            --config .github/semgrep-rules/ \
+            --error \
+            --json --output semgrep-results.json \
+            --exclude ".repos" --exclude "node_modules"
+          echo "=== Findings ==="
           FINDINGS=$(cat semgrep-results.json | jq '.results | length' 2>/dev/null || echo "0")
           echo "Total findings: $FINDINGS"
-          cat semgrep-results.json | jq -r '.results[] | "(.check_id)|(.path)|(.start.line)"' 2>/dev/null | head -30
+          if [ "$FINDINGS" -gt 0 ]; then
+            cat semgrep-results.json | jq -r '.results[] | "[\(.extra.severity)] \(.check_id) — \(.path):\(.start.line)"' 2>/dev/null
+            echo "::error::Security vulnerabilities detected. Fix before merging."
+            exit 1
+          fi
       - name: Upload results
         uses: actions/upload-artifact@v5
         if: always()
@@ -55,6 +69,9 @@ jobs:
           name: semgrep-results
           path: semgrep-results.json
 
+  # ============================================
+  # 3. DEPENDENCY REVIEW [BLOCKING on PRs]
+  # ============================================
   dependency-review:
     name: Dependency Review
     runs-on: ubuntu-latest
@@ -68,6 +85,9 @@ jobs:
         with:
           fail-on-severity: high
 
+  # ============================================
+  # 4. PNPM AUDIT [REPORTING]
+  # ============================================
   pnpm-audit:
     name: pnpm Audit
     runs-on: ubuntu-latest
@@ -86,6 +106,9 @@ jobs:
         run: |
           pnpm audit --audit-level=high 2>&1 || true
 
+  # ============================================
+  # 5. SUMMARY
+  # ============================================
   security-summary:
     name: Security Summary
     runs-on: ubuntu-latest
@@ -97,6 +120,8 @@ jobs:
         run: |
           echo "=== Security Pipeline Summary ==="
           echo "Gitleaks: ${{ needs.gitleaks.result }} [BLOCKING]"
-          echo "Semgrep: ${{ needs.semgrep-custom.result }} [building baseline]"
+          echo "Semgrep: ${{ needs.semgrep-custom.result }} [BLOCKING]"
           echo "pnpm Audit: ${{ needs.pnpm-audit.result }} [reporting]"
           echo "Dependency Review: ${{ needs.dependency-review.result }} [BLOCKING on PRs]"
+          echo ""
+          echo "Coverage: CWE-78, 89, 95, 22, 327, 502, 798"
