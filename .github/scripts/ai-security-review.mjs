@@ -183,8 +183,7 @@ async function callLLM() {
         { role: "user", content: USER_PROMPT },
       ],
       temperature: 0.1, // Low temperature for consistent security analysis
-      max_tokens: 4096,
-      response_format: { type: "json_object" },
+      max_tokens: 32768, // Reasoning models need large budget (thinking + response)
     }),
   });
 
