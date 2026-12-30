@@ -184,8 +184,8 @@ async function main() {
     } else if (Array.isArray(messageContent)) {
       // Mistral format: array of { type: "text", text: "..." } blocks
       content = messageContent
-        .filter((block: any) => block.type === "text")
-        .map((block: any) => block.text)
+        .filter((block) => block.type === "text")
+        .map((block) => block.text)
         .join("\n");
     } else {
       content = JSON.stringify(messageContent);
