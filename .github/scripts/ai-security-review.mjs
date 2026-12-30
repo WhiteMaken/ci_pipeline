@@ -204,10 +204,19 @@ async function main() {
     console.log("Sending diff to LLM for analysis...\n");
     const result = await callLLM();
     
+    // Log raw API response for debugging
+    console.log("--- Raw API response ---");
+    console.log(JSON.stringify(result, null, 2).slice(0, 3000).replace(/::/g, ": :"));
+    console.log("--- End raw API response ---\n");
+    
     // Handle both OpenAI format (content: string) and Mistral format (content: array)
     const messageContent = result.choices?.[0]?.message?.content;
     if (!messageContent) {
-      console.log("⚠️  Empty response from LLM.\n");
+      console.log("⚠️  Empty response from LLM — no message content.");
+      if (BLOCKING) {
+        console.log("❌ Failing closed: blocking mode requires valid AI response.");
+        process.exit(1);
+      }
       process.exit(0);
     }
     
@@ -225,8 +234,14 @@ async function main() {
       content = JSON.stringify(messageContent);
     }
     
-    if (!content) {
-      console.log("⚠️  No text content in LLM response.\n");
+    if (!content || content.trim().length === 0) {
+      console.log("⚠️  No text content in LLM response.");
+      console.log("   This may indicate a model error, rate limit, or empty completion.");
+      if (BLOCKING) {
+        console.log("❌ Failing closed: blocking mode requires valid AI response.");
+        process.exit(1);
+      }
+      console.log("ℹ️  Reporting mode: skipping.\n");
       process.exit(0);
     }
     
@@ -321,10 +336,11 @@ async function main() {
     
   } catch (err) {
     console.error(`❌ AI review failed: ${err.message}`);
-    // Don't block on API failures in reporting mode
     if (BLOCKING) {
+      console.log("❌ Failing closed: blocking mode requires successful AI review.");
       process.exit(1);
     }
+    console.log("ℹ️  Reporting mode: continuing despite error.\n");
     process.exit(0);
   }
 }
