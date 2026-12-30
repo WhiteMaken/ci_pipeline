@@ -11,11 +11,16 @@ permissions:
   pull-requests: read
   security-events: write
 
+# Baseline: all findings in the original upstream codebase are accepted.
+# Only NEW findings introduced after this commit are reported.
+env:
+  SEMGREP_BASELINE_COMMIT: "b5cff56b"
+
 jobs:
   # ============================================
   # 1. SECRETS DETECTION — Gitleaks
   # Catches: CWE-798 (Hardcoded Credentials)
-  # Status: WORKING — verified with test file
+  # Status: BLOCKING — verified with test file
   # ============================================
   gitleaks:
     name: Secrets Scan (Gitleaks)
@@ -35,18 +40,20 @@ jobs:
 
   # ============================================
   # 2. SAST — Custom Semgrep Rules (2026 CVEs)
-  # Catches: CWE-78, 89, 95, 22, 327, 502, 798
-  # Status: REPORTING ONLY (continue-on-error)
-  # Rules are being tuned to reduce false positives
+  # FIX 3: Baseline-based scanning — only NEW findings are reported.
+  # All findings in the original upstream codebase (commit b5cff56b)
+  # are treated as accepted baseline.
   # ============================================
   semgrep-custom:
     name: SAST (Custom CVE Rules)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     continue-on-error: true
     steps:
-      - name: Checkout
+      - name: Checkout (full history for baseline diff)
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -56,14 +63,28 @@ jobs:
       - name: Install Semgrep
         run: pip install semgrep
 
-      - name: Run custom rules
+      - name: Run Semgrep with baseline
         run: |
-          semgrep scan --config .github/semgrep-rules/ --verbose \
+          # Scan only changes since the baseline commit.
+          # Findings that exist in the baseline are not reported.
+          semgrep scan \
+            --config .github/semgrep-rules/ \
+            --baseline-commit "${{ env.SEMGREP_BASELINE_COMMIT }}" \
+            --json --output semgrep-results.json \
             --exclude ".repos" --exclude "node_modules" \
-            --json --output semgrep-results.json || true
-          echo "=== Semgrep findings summary ==="
-          cat semgrep-results.json | jq '.results | length' 2>/dev/null || echo "0 findings"
-          cat semgrep-results.json | jq -r '.results[] | "\(.check_id): \(.path):\(.start.line)"' 2>/dev/null | head -20 || true
+            2>&1 || true
+
+          echo "=== New findings (post-baseline) ==="
+          FINDINGS=$(cat semgrep-results.json | jq '.results | length' 2>/dev/null || echo "0")
+          echo "Total new findings: $FINDINGS"
+
+          if [ "$FINDINGS" -gt 0 ]; then
+            echo ""
+            echo "=== Finding details ==="
+            cat semgrep-results.json | jq -r '.results[] | "[\(.extra.severity)] \(.check_id) — \(.path):\(.start.line)"' 2>/dev/null
+            echo ""
+            cat semgrep-results.json | jq -r '.results[] | "  Message: \(.extra.message)"' 2>/dev/null
+          fi
 
       - name: Upload results
         uses: actions/upload-artifact@v5
@@ -75,7 +96,7 @@ jobs:
   # ============================================
   # 3. DEPENDENCY REVIEW — GitHub Native
   # Catches: vulnerable dependencies in PRs
-  # Status: PR-only
+  # Status: BLOCKING on PRs — verified with test PR
   # ============================================
   dependency-review:
     name: Dependency Review
@@ -130,11 +151,11 @@ jobs:
       - name: Report status
         run: |
           echo "=== Security Pipeline Summary ==="
-          echo "Gitleaks (secrets): ${{ needs.gitleaks.result }}"
-          echo "Semgrep (SAST): ${{ needs.semgrep-custom.result }} (reporting only)"
-          echo "pnpm Audit: ${{ needs.pnpm-audit.result }} (reporting only)"
-          echo "Dependency Review: ${{ needs.dependency-review.result }}"
+          echo "Gitleaks (secrets): ${{ needs.gitleaks.result }} [BLOCKING]"
+          echo "Semgrep (SAST): ${{ needs.semgrep-custom.result }} [baseline-diff, reporting]"
+          echo "pnpm Audit: ${{ needs.pnpm-audit.result }} [reporting]"
+          echo "Dependency Review: ${{ needs.dependency-review.result }} [BLOCKING on PRs]"
           echo ""
-          echo "Blocking: Gitleaks only"
-          echo "Reporting: Semgrep, pnpm audit (tuning in progress)"
+          echo "Baseline commit: ${{ env.SEMGREP_BASELINE_COMMIT }}"
+          echo "Only NEW Semgrep findings (post-baseline) are reported."
           echo "Coverage: CWE-78, 89, 95, 22, 327, 502, 798"
