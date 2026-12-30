@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/monorepo",
+  "name": "ci_pipeline",
   "private": true,
   "type": "module",
   "scripts": {
