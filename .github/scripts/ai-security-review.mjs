@@ -170,15 +170,35 @@ async function main() {
     console.log("Sending diff to LLM for analysis...\n");
     const result = await callLLM();
     
-    const content = result.choices?.[0]?.message?.content;
-    if (!content) {
+    // Handle both OpenAI format (content: string) and Mistral format (content: array)
+    const messageContent = result.choices?.[0]?.message?.content;
+    if (!messageContent) {
       console.log("⚠️  Empty response from LLM.\n");
       process.exit(0);
     }
     
-    // Log raw response for debugging
-    console.log("--- Raw LLM response ---");
-    console.log(content.slice(0, 2000));
+    // Extract text content from either format
+    let content: string;
+    if (typeof messageContent === "string") {
+      content = messageContent;
+    } else if (Array.isArray(messageContent)) {
+      // Mistral format: array of { type: "text", text: "..." } blocks
+      content = messageContent
+        .filter((block: any) => block.type === "text")
+        .map((block: any) => block.text)
+        .join("\n");
+    } else {
+      content = JSON.stringify(messageContent);
+    }
+    
+    if (!content) {
+      console.log("⚠️  No text content in LLM response.\n");
+      process.exit(0);
+    }
+    
+    // Log raw response for debugging (sanitized to prevent workflow command injection)
+    console.log("--- Raw LLM response (sanitized) ---");
+    console.log(content.slice(0, 2000).replace(/::/g, ": :"));
     console.log("--- End raw response ---\n");
     
     let analysis;
