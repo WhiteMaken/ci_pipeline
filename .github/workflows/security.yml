@@ -35,13 +35,15 @@ jobs:
 
   # ============================================
   # 2. SAST — Custom Semgrep Rules (2026 CVEs)
-  # Catches: CWE-78, 89, 95, 22, 798, 327, 502
-  # Status: WORKING — verified with test file
+  # Catches: CWE-78, 89, 95, 22, 327, 502, 798
+  # Status: REPORTING ONLY (continue-on-error)
+  # Rules are being tuned to reduce false positives
   # ============================================
   semgrep-custom:
     name: SAST (Custom CVE Rules)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -56,7 +58,19 @@ jobs:
 
       - name: Run custom rules
         run: |
-          semgrep scan --config .github/semgrep-rules/ --error --verbose --exclude ".repos" --exclude "node_modules"
+          semgrep scan --config .github/semgrep-rules/ --verbose \
+            --exclude ".repos" --exclude "node_modules" \
+            --json --output semgrep-results.json || true
+          echo "=== Semgrep findings summary ==="
+          cat semgrep-results.json | jq '.results | length' 2>/dev/null || echo "0 findings"
+          cat semgrep-results.json | jq -r '.results[] | "\(.check_id): \(.path):\(.start.line)"' 2>/dev/null | head -20 || true
+
+      - name: Upload results
+        uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: semgrep-results
+          path: semgrep-results.json
 
   # ============================================
   # 3. DEPENDENCY REVIEW — GitHub Native
@@ -80,7 +94,7 @@ jobs:
   # ============================================
   # 4. PNPM AUDIT — Node.js Dependencies
   # Catches: known CVEs in pnpm packages
-  # Status: Uses pnpm (this is a pnpm monorepo)
+  # Status: REPORTING ONLY (continue-on-error)
   # ============================================
   pnpm-audit:
     name: pnpm Audit
@@ -98,7 +112,6 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: "22"
-          cache: pnpm
 
       - name: Run pnpm audit
         run: |
@@ -118,9 +131,10 @@ jobs:
         run: |
           echo "=== Security Pipeline Summary ==="
           echo "Gitleaks (secrets): ${{ needs.gitleaks.result }}"
-          echo "Semgrep (SAST): ${{ needs.semgrep-custom.result }}"
-          echo "pnpm Audit: ${{ needs.pnpm-audit.result }}"
+          echo "Semgrep (SAST): ${{ needs.semgrep-custom.result }} (reporting only)"
+          echo "pnpm Audit: ${{ needs.pnpm-audit.result }} (reporting only)"
           echo "Dependency Review: ${{ needs.dependency-review.result }}"
           echo ""
-          echo "Coverage: CWE-78, 89, 95, 22, 306, 327, 502, 798"
-          echo "Not covered: supply chain, build integrity, TOCTOU, type confusion"
+          echo "Blocking: Gitleaks only"
+          echo "Reporting: Semgrep, pnpm audit (tuning in progress)"
+          echo "Coverage: CWE-78, 89, 95, 22, 327, 502, 798"

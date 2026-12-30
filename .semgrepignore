@@ -1,0 +1,33 @@
+# Semgrep ignore file — exclude paths from security scanning
+# Tuned for the t3code codebase to reduce false positives
+
+# Test files — intentionally contain patterns that look like vulnerabilities
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.e2e.ts
+**/test/**
+**/tests/**
+**/__tests__/**
+
+# Generated files
+**/*.generated.ts
+**/generated/**
+**/dist/**
+**/build/**
+
+# Vendored dependencies
+**/node_modules/**
+**/.repos/**
+**/Vendor/**
+**/vendor/**
+
+# Configuration and scripts (not production code)
+**/*.config.ts
+**/*.config.js
+scripts/**
+
+# Documentation and examples
+**/*.md
+**/docs/**
+**/examples/**
