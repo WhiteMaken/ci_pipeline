@@ -178,7 +178,7 @@ async function main() {
     }
     
     // Extract text content from either format
-    let content: string;
+    let content;
     if (typeof messageContent === "string") {
       content = messageContent;
     } else if (Array.isArray(messageContent)) {
