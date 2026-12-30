@@ -176,17 +176,58 @@ async function main() {
       process.exit(0);
     }
     
+    // Log raw response for debugging
+    console.log("--- Raw LLM response ---");
+    console.log(content.slice(0, 2000));
+    console.log("--- End raw response ---\n");
+    
     let analysis;
     try {
-      analysis = JSON.parse(content);
+      // Try to extract JSON from the response (might be wrapped in markdown)
+      let jsonStr = content;
+      // Remove markdown code blocks if present
+      const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (jsonMatch) {
+        jsonStr = jsonMatch[1];
+      }
+      analysis = JSON.parse(jsonStr.trim());
     } catch {
-      // If not valid JSON, treat the raw content as the analysis
-      analysis = { findings: [], summary: content };
+      // If not valid JSON, try to find findings in the text
+      console.log("⚠️  Response not valid JSON, analyzing as text...");
+      analysis = { 
+        findings: [], 
+        summary: content.slice(0, 500),
+        _raw: content 
+      };
+      
+      // Simple heuristic: check if the response mentions security concerns
+      const lowerContent = content.toLowerCase();
+      const concernWords = ["vulnerability", "injection", "exploit", "malicious", "suspicious", "risk", "danger", "attack", "exfiltrat"];
+      const hasConcerns = concernWords.some(word => lowerContent.includes(word));
+      
+      if (hasConcerns) {
+        analysis.findings.push({
+          severity: "medium",
+          category: "AI Text Analysis",
+          description: "AI detected potential security concerns in the diff",
+          evidence: content.slice(0, 300),
+          recommendation: "Review the AI analysis above"
+        });
+      }
     }
     
-    const findings = analysis.findings || [];
+    // Normalize findings array
+    let findings = analysis.findings || [];
+    if (!Array.isArray(findings)) {
+      findings = [findings];
+    }
     
-    console.log(`Summary: ${analysis.summary || "No summary provided"}\n`);
+    // Handle case where summary is an object
+    const summary = typeof analysis.summary === "string" 
+      ? analysis.summary 
+      : JSON.stringify(analysis.summary || "No summary");
+    
+    console.log(`Summary: ${summary}\n`);
     
     if (findings.length === 0) {
       console.log("✅ No security issues detected by AI review.\n");
