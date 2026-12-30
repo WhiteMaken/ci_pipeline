@@ -182,7 +182,8 @@ async function callLLM() {
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: USER_PROMPT },
       ],
-      temperature: 0.1, // Low temperature for consistent security analysis
+      // Note: Mistral 5.x models control temperature via reasoning_effort.
+      // Omitting temperature uses the model's default (1.0).
       max_tokens: 32768, // Reasoning models need large budget (thinking + response)
     }),
   });
