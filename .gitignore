@@ -51,3 +51,6 @@ node_modules/
 .pnpm-store/
 
 /packages/ssh/.ssh-launcher-test-*/
+
+# Local Vibe project config — machine-specific, never pushed.
+.vibe/
