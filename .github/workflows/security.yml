@@ -70,7 +70,26 @@ jobs:
           path: semgrep-results.json
 
   # ============================================
-  # 3. DEPENDENCY REVIEW [BLOCKING on PRs]
+  # 3. RPC AUTH COVERAGE — CWE-306 [BLOCKING]
+  # Verifies every RPC method has an auth scope mapping.
+  # Prevents ByteDance CVE-2026-81735 pattern.
+  # ============================================
+  rpc-auth-coverage:
+    name: RPC Auth Coverage (CWE-306)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Check RPC auth coverage
+        run: node .github/scripts/check-rpc-auth-coverage.mjs
+
+  # ============================================
+  # 4. DEPENDENCY REVIEW [BLOCKING on PRs]
   # ============================================
   dependency-review:
     name: Dependency Review
@@ -86,7 +105,7 @@ jobs:
           fail-on-severity: high
 
   # ============================================
-  # 4. PNPM AUDIT [REPORTING]
+  # 5. PNPM AUDIT [REPORTING]
   # ============================================
   pnpm-audit:
     name: pnpm Audit
@@ -107,12 +126,12 @@ jobs:
           pnpm audit --audit-level=high 2>&1 || true
 
   # ============================================
-  # 5. SUMMARY
+  # 6. SUMMARY
   # ============================================
   security-summary:
     name: Security Summary
     runs-on: ubuntu-latest
-    needs: [gitleaks, semgrep-custom, pnpm-audit]
+    needs: [gitleaks, semgrep-custom, rpc-auth-coverage, pnpm-audit]
     if: always()
     timeout-minutes: 2
     steps:
@@ -121,7 +140,8 @@ jobs:
           echo "=== Security Pipeline Summary ==="
           echo "Gitleaks: ${{ needs.gitleaks.result }} [BLOCKING]"
           echo "Semgrep: ${{ needs.semgrep-custom.result }} [BLOCKING]"
+          echo "RPC Auth Coverage: ${{ needs.rpc-auth-coverage.result }} [BLOCKING]"
           echo "pnpm Audit: ${{ needs.pnpm-audit.result }} [reporting]"
           echo "Dependency Review: ${{ needs.dependency-review.result }} [BLOCKING on PRs]"
           echo ""
-          echo "Coverage: CWE-78, 89, 95, 22, 327, 502, 798"
+          echo "Coverage: CWE-78, 89, 95, 22, 306, 327, 502, 798"
