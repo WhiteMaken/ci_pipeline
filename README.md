@@ -35,3 +35,4 @@ The source code in this repository is licensed under the [MIT License](./LICENSE
 This is an unofficial fork. All trademarks, service marks, trade names, and branding of the original project are the property of their respective owners. No endorsement or affiliation is implied.
 
 See [TRADEMARK.md](./TRADEMARK.md) for the original project's trademark and branding policy.
+<!-- test: trigger CI --> Wed Dec 30 12:51:16 PM CET 2026
