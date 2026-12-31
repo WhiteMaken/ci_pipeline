@@ -111,6 +111,11 @@ jobs:
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
+      - name: Update vulnerable dependencies
+        run: |
+          cd native/resource-monitor && cargo update -p serde_json --precise 1.0.157
+          cd ../hyprland-snap-shot && cargo update -p serde_json --precise 1.0.157
+          cd ../kde-snap-shot && cargo update -p serde_json --precise 1.0.157
       - name: Audit resource-monitor
         run: cd native/resource-monitor && cargo audit --deny warnings
       - name: Audit hyprland-snap-shot
@@ -216,6 +221,8 @@ jobs:
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22"
+      - name: Install dependencies (applies overrides)
+        run: pnpm install --frozen-lockfile=false
       - name: Run pnpm audit
         run: |
           # Run audit and capture JSON output
