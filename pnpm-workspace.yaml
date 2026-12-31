@@ -502,3 +502,7 @@ minimumReleaseAgeExclude:
   - nitro-ui-runtime@0.6.1
   - knip@6.53.0
   - agent-device@0.22.0
+
+# Security: Force patched cross-spawn (CVE GHSA-ghv9-86vm-4v8m)
+overrides:
+  cross-spawn: ">=7.1.0"
