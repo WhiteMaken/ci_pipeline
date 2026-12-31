@@ -112,11 +112,11 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Audit resource-monitor
-        run: cargo audit --manifest-path native/resource-monitor/Cargo.toml --deny warnings
+        run: cd native/resource-monitor && cargo audit --deny warnings
       - name: Audit hyprland-snap-shot
-        run: cargo audit --manifest-path native/hyprland-snap-shot/Cargo.toml --deny warnings
+        run: cd native/hyprland-snap-shot && cargo audit --deny warnings
       - name: Audit kde-snap-shot
-        run: cargo audit --manifest-path native/kde-snap-shot/Cargo.toml --deny warnings
+        run: cd native/kde-snap-shot && cargo audit --deny warnings
 
   # ============================================
   # 6. SHELLCHECK — Shell Script Linting [BLOCKING]
