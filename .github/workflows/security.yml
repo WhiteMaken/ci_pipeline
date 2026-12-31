@@ -32,7 +32,6 @@ jobs:
 
   # ============================================
   # 2. SAST — Custom Semgrep Rules [BLOCKING]
-  # Full scan — rules are precise enough for zero false positives
   # ============================================
   semgrep-custom:
     name: SAST (Custom CVE Rules)
@@ -71,8 +70,6 @@ jobs:
 
   # ============================================
   # 3. RPC AUTH COVERAGE — CWE-306 [BLOCKING]
-  # Verifies every RPC method has an auth scope mapping.
-  # Prevents ByteDance CVE-2026-81735 pattern.
   # ============================================
   rpc-auth-coverage:
     name: RPC Auth Coverage (CWE-306)
@@ -85,7 +82,81 @@ jobs:
         run: node .github/scripts/check-rpc-auth-coverage.mjs
 
   # ============================================
-  # 4. DEPENDENCY REVIEW [BLOCKING on PRs]
+  # 4. ACTION PINNING [BLOCKING]
+  # Verifies all GitHub Actions are SHA-pinned.
+  # Prevents tj-actions CVE-2025-30066 pattern.
+  # ============================================
+  action-pinning:
+    name: Action Pinning Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Check action pinning
+        run: node .github/scripts/check-action-pinning.mjs
+
+  # ============================================
+  # 5. CARGO AUDIT — Rust Dependencies [BLOCKING]
+  # Scans 3 native Rust projects for known CVEs.
+  # ============================================
+  cargo-audit:
+    name: Cargo Audit (Rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit resource-monitor
+        run: cargo audit --manifest-path native/resource-monitor/Cargo.toml --deny warnings
+      - name: Audit hyprland-snap-shot
+        run: cargo audit --manifest-path native/hyprland-snap-shot/Cargo.toml --deny warnings
+      - name: Audit kde-snap-shot
+        run: cargo audit --manifest-path native/kde-snap-shot/Cargo.toml --deny warnings
+
+  # ============================================
+  # 6. SHELLCHECK — Shell Script Linting [BLOCKING]
+  # Lints production shell scripts for bugs & security issues.
+  # ============================================
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Run ShellCheck
+        run: |
+          # Find production shell scripts (exclude test fixtures and .repos)
+          SCRIPTS=$(find . -name "*.sh" \
+            -not -path "./node_modules/*" \
+            -not -path "./.git/*" \
+            -not -path "./.repos/*" \
+            -not -path "*/node_modules/*" \
+            -not -path "*/testFixtures/*" \
+            -not -path "*/testing/*" \
+            -not -path "*/tests/*" \
+            -not -path "*/fixtures/*" \
+            2>/dev/null)
+          
+          if [ -z "$SCRIPTS" ]; then
+            echo "No production shell scripts found."
+            exit 0
+          fi
+          
+          echo "Checking scripts:"
+          echo "$SCRIPTS"
+          echo ""
+          
+          # Run shellcheck with security-relevant severity
+          shellcheck --severity=warning $SCRIPTS
+
+  # ============================================
+  # 7. DEPENDENCY REVIEW [BLOCKING on PRs]
   # ============================================
   dependency-review:
     name: Dependency Review
@@ -101,10 +172,7 @@ jobs:
           fail-on-severity: high
 
   # ============================================
-  # 5. AI SECURITY REVIEW [BLOCKING — critical]
-  # LLM-powered adversarial code review.
-  # Blocks on critical/high severity findings.
-  # Requires AI_API_KEY secret to be set.
+  # 8. AI SECURITY REVIEW [BLOCKING — critical]
   # ============================================
   ai-security-review:
     name: AI Security Review
@@ -124,13 +192,13 @@ jobs:
         run: node .github/scripts/ai-security-review.mjs
 
   # ============================================
-  # 6. PNPM AUDIT [REPORTING]
+  # 9. PNPM AUDIT [BLOCKING — critical]
+  # Flipped from reporting to blocking for critical CVEs.
   # ============================================
   pnpm-audit:
     name: pnpm Audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -142,15 +210,30 @@ jobs:
           node-version: "22"
       - name: Run pnpm audit
         run: |
-          pnpm audit --audit-level=high 2>&1 || true
+          # Run audit and capture JSON output
+          pnpm audit --json > audit-result.json 2>/dev/null || true
+          
+          # Check for critical vulnerabilities
+          CRITICAL=$(cat audit-result.json | jq '[.advisories[] | select(.severity == "critical")] | length' 2>/dev/null || echo "0")
+          HIGH=$(cat audit-result.json | jq '[.advisories[] | select(.severity == "high")] | length' 2>/dev/null || echo "0")
+          
+          echo "Critical: $CRITICAL, High: $HIGH"
+          
+          if [ "$CRITICAL" -gt 0 ]; then
+            echo "::error::Critical vulnerabilities found in dependencies!"
+            cat audit-result.json | jq -r '.advisories[] | select(.severity == "critical") | "  \(.module_name): \(.title)"' 2>/dev/null
+            exit 1
+          fi
+          
+          echo "✅ No critical vulnerabilities in dependencies."
 
   # ============================================
-  # 7. SUMMARY
+  # 10. SUMMARY
   # ============================================
   security-summary:
     name: Security Summary
     runs-on: ubuntu-latest
-    needs: [gitleaks, semgrep-custom, rpc-auth-coverage, ai-security-review, pnpm-audit]
+    needs: [gitleaks, semgrep-custom, rpc-auth-coverage, action-pinning, cargo-audit, shellcheck, ai-security-review, pnpm-audit]
     if: always()
     timeout-minutes: 2
     steps:
@@ -160,8 +243,11 @@ jobs:
           echo "Gitleaks: ${{ needs.gitleaks.result }} [BLOCKING]"
           echo "Semgrep: ${{ needs.semgrep-custom.result }} [BLOCKING]"
           echo "RPC Auth Coverage: ${{ needs.rpc-auth-coverage.result }} [BLOCKING]"
+          echo "Action Pinning: ${{ needs.action-pinning.result }} [BLOCKING]"
+          echo "Cargo Audit: ${{ needs.cargo-audit.result }} [BLOCKING]"
+          echo "ShellCheck: ${{ needs.shellcheck.result }} [BLOCKING]"
           echo "AI Security Review: ${{ needs.ai-security-review.result }} [BLOCKING — critical]"
-          echo "pnpm Audit: ${{ needs.pnpm-audit.result }} [reporting]"
+          echo "pnpm Audit: ${{ needs.pnpm-audit.result }} [BLOCKING — critical]"
           echo "Dependency Review: ${{ needs.dependency-review.result }} [BLOCKING on PRs]"
           echo ""
-          echo "Coverage: CWE-78, 89, 95, 22, 306, 327, 502, 798 + AI heuristic review"
+          echo "Coverage: CWE-78, 89, 95, 22, 306, 327, 502, 798 + Rust + Shell + Actions + AI"
