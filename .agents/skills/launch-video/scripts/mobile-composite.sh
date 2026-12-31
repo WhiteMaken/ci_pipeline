@@ -17,7 +17,7 @@ if [ -n "$tablet" ]; then
   out_at=$(python3 -c "print(round($len-0.35,3))")
   end=$(python3 -c "print(round($tablet_start+$len,3))")
   inputs+=(-i "$tablet" -loop 1 -i "$skill/assets/tablet-mask.png")
-  graph="$graph[bg];[2:v]format=rgba[tab];[3:v]format=gray[m];\
+  graph="${graph}[bg];[2:v]format=rgba[tab];[3:v]format=gray[m];\
 [tab][m]alphamerge,fade=t=in:st=0:d=0.32:alpha=1,fade=t=out:st=$out_at:d=0.35:alpha=1,setpts=PTS+$tablet_start/TB[t];\
 [bg][t]overlay=360:240:eof_action=pass:enable='between(t,$tablet_start,$end)'"
 fi
