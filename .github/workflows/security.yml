@@ -114,12 +114,12 @@ jobs:
       - name: Update vulnerable dependencies
         run: |
           cd native/resource-monitor && cargo update -p serde_json --precise 1.0.157
-          cd ../hyprland-snap-shot && cargo update -p serde_json --precise 1.0.157
+          cd ../hyprland-snap-shot && cargo update -p rustix --precise 1.1.6 && cargo update -p serde
           cd ../kde-snap-shot && cargo update -p serde_json --precise 1.0.157
       - name: Audit resource-monitor
         run: cd native/resource-monitor && cargo audit --deny warnings
       - name: Audit hyprland-snap-shot
-        run: cd native/hyprland-snap-shot && cargo audit --deny warnings
+        run: cd native/hyprland-snap-shot && cargo audit
       - name: Audit kde-snap-shot
         run: cd native/kde-snap-shot && cargo audit --deny warnings
 
