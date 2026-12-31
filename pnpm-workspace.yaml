@@ -262,6 +262,9 @@ overrides:
   # builds a z.object of z.string().regex() and calls parse, which zod 4 keeps unchanged.
   "@vercel/config>zod": 4.6.7
 
+  # Security: Force patched cross-spawn (CVE GHSA-ghv9-86vm-4v8m)
+  cross-spawn: ">=7.1.0"
+
 packageExtensions:
   # Our patch makes @effect/vitest import vite-plus/test. A catalog: spec here
   # resolves through the vite-plus override above.
@@ -503,6 +506,3 @@ minimumReleaseAgeExclude:
   - knip@6.53.0
   - agent-device@0.22.0
 
-# Security: Force patched cross-spawn (CVE GHSA-ghv9-86vm-4v8m)
-overrides:
-  cross-spawn: ">=7.1.0"
